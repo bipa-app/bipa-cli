@@ -91,7 +91,7 @@ bipa login --web --agent-name <NAME> --agent-kind <KIND>
 # OAuth login — opens browser automatically (human-friendly)
 bipa login --web --open --agent-name <NAME> --agent-kind <KIND>
 
-# Headless OAuth — Bipa sends the user a mobile approval notification (employee pilot)
+# Headless OAuth — Bipa sends the user a mobile approval notification
 bipa login --device --phone <PHONE> --agent-name <NAME> --agent-kind <KIND>
 
 # If the agent cannot wait for approval, resume the saved request later
@@ -106,15 +106,25 @@ Running `bipa login` without flags prints a usage summary.
 
 Choosing a method:
 
-- **Headless / chat agents (e.g. OpenClaw):** use `--device` and ask the user to approve the pairing code in the Bipa app. During the pilot, this is available to employees and employee-owned business accounts. Remote non-employee users can temporarily use `bipa login --pin --phone <PHONE> --agent-name <NAME> --agent-kind <KIND>` followed by `bipa verify <PIN>`; the user should provide only the login code, never the app PIN.
+- **Headless / chat agents (e.g. OpenClaw):** use `--device` with the user's Bipa phone and ask the user to approve the pairing code in the Bipa app. Never ask for the app PIN.
 - **Agents that can surface a URL:** `--web` prints the auth URL to stdout for you to present to the user.
 - **Humans at the keyboard:** `--web --open` opens the browser automatically.
+
+The login by code (`bipa login --pin`, `bipa verify`) is retired: those commands only print the `--device` and `--web` commands.
 
 ### PF and PJ accounts
 
 A person who owns a company can connect both their personal (PF) and business (PJ) accounts to the
-same agent. Log in once per account and choose the account during sign-in (`bipa verify --account pf|pj`
-for PIN logins). Each login is saved next to the accounts already saved; it never replaces them.
+same agent. Log in once per account and choose the account during sign-in. Each login is saved next
+to the accounts already saved; it never replaces them.
+
+A PJ account only reconnects an agent already connected to it under the same name: Bipa connects no
+new agent to a company through `--device` or `--web`. When the user approves a `--device` code on a PJ
+without that agent, Bipa refuses the approval and the code stays pending until it expires: the waiting
+CLI, or a later `--resume`, sees it as not approved yet, so ask the user whether the app refused it. A
+member connects a new agent to the company through Bipa Business (`bipa business login --oauth
+--agent-name <NAME> --agent-kind <KIND>`), or the company gives it a business API key (see Bipa
+Business below).
 
 ```bash
 bipa accounts -f json          # saved accounts: account (user_id, account_kind, display_name),
@@ -156,7 +166,7 @@ There are **two independent sessions**, and reauthenticating one does **not** re
   stored credentials). Recover it with the reported `bipa login` command.
 - **Hosted app connector** — a remote MCP connection managed by the client app (e.g. Claude/OpenClaw
   connectors). When it errors with something like *"This app connection requires reauthentication"*,
-  that is the connector's own session. `bipa login`/`bipa verify` will **not** fix it — the user
+  that is the connector's own session. `bipa login` will **not** fix it — the user
   must reauthenticate the connector inside the app that owns it.
 
 If you're unsure which one failed: `no active Bipa CLI session` / `Bipa CLI session expired` are the
@@ -178,9 +188,9 @@ session lapses between requests. Reauthenticate using the reported recovery meth
 ```
 
 1. Read `session_status` / `reauth_required`. If `reauth_required` is true, run the
-   `recommended_command` — it preserves the recorded login flow. A first connection uses public browser OAuth; eligible headless users can choose device OAuth, and existing PIN connections retain their previous channel.
+   `recommended_command` — it preserves the recorded login flow. A first connection uses browser OAuth; a headless agent uses device OAuth.
 2. **OAuth** (`auth_method: oauth`): follow the reported `--device` or `--web` command. For `--device`, get the user's Bipa phone, replace `<PHONE>`, and start the request. Ask the user to open Bipa's notification and review the connection; present the code or verification URL only when the notification is unavailable. Never request the app PIN.
-3. **Existing PIN connection** (`auth_method: pin`): follow the reported legacy command using the previous email or phone channel. Confirm the full identifier with the user if needed.
+3. **Session from the retired PIN login** (`auth_method: pin`): the reported command is `--device`; follow it as above. `last_login_hint` is the masked phone or email that login used; ask the user for their full Bipa phone.
 4. Re-run failed reads. For payment submissions, inspect the existing operation before deciding whether another submission is appropriate; reconnecting does not establish whether the earlier payment was accepted.
 
 The app PIN stays with the human and is entered only in Bipa.
